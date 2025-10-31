@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Minimal Inventory Manager</title>
+<style>
+  :root{--bg:#fff;--card:#fff;--muted:#000;--accent:#ff00ff}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:monospace;display:flex;height:100vh;background:var(--bg);color:#000}
+  .sidebar{width:220px;background:var(--card);border-right:3px solid #000;padding:16px;display:flex;flex-direction:column;justify-content:space-between}
+  .sidebar h2{margin:0 0 12px;font-size:16px}
+  .sidebar button{display:block;width:100%;padding:8px;border:3px solid #000;background:#fff;margin-bottom:8px;cursor:pointer;text-align:left;font-weight:bold;text-transform:uppercase;box-shadow:4px 4px 0 #000}
+  .sidebar button:hover{background:var(--accent);color:#fff}
+  .sidebar input[type=file]{display:none}
+  .main{flex:1;padding:18px;overflow:auto}
+  h1{margin:0 0 14px;font-size:20px}
+  .section{background:var(--card);border:3px solid #000;padding:12px;margin-bottom:14px;box-shadow:4px 4px 0 #000}
+  label{display:block;margin-top:8px;font-size:13px;color:var(--muted);font-weight:bold}
+  input,button[type="button"]{width:100%;padding:8px;margin-top:6px;border:3px solid #000;background:#fff;font-family:monospace}
+  .custom-select{position:relative;display:inline-block;width:100%}
+  .custom-select > button{width:100%;padding:8px;margin-top:6px;border:3px solid #000;background:var(--card);color:var(--muted);font-family:monospace;font-weight:bold;cursor:pointer;text-align:left;box-shadow:4px 4px 0 #000;display:flex;justify-content:space-between;align-items:center}
+  .custom-select > button:hover{border-color:var(--accent)}
+  .custom-dropdown{position:absolute;top:100%;left:0;width:100%;background:var(--card);border:3px solid #000;box-shadow:4px 4px 0 #000;max-height:200px;overflow-y:auto;z-index:100;display:none;margin-top:-3px}
+  .custom-dropdown.active{display:block}
+  .custom-dropdown > div{padding:8px;border-bottom:2px solid #000;cursor:pointer;color:var(--muted);font-family:monospace;font-weight:bold}
+  .custom-dropdown > div:last-child{border-bottom:none}
+  .custom-dropdown > div:hover{background:var(--accent);color:#fff}
+  select{display:none}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1}
+  .list{margin-top:12px}
+  .item{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #000;font-size:14px;align-items:center}
+  .item:last-child{border-bottom:none}
+  .small{font-size:12px;color:var(--muted)}
+  .btn-sm{padding:6px 8px;border:2px solid #000;background:#fff;cursor:pointer;font-weight:bold}
+  .btn-danger{color:#b00;border-color:#b00;background:#fff}
+  .count{font-size:12px;color:var(--muted);margin-left:8px}
+  .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1000}
+  .modal{background:var(--card);border:3px solid #000;box-shadow:4px 4px 0 #000;padding:16px;max-width:90vw;width:420px;border-radius:0}
+  .compact .main{padding:14px}
+  .compact .section{padding:10px}
+  .compact .sidebar{width:200px}
+  .compact .sidebar button{padding:6px}
+  .compact input,.compact button[type="button"]{padding:6px}
+  .compact select{padding:6px;padding-right:28px}
+</style>
+</head>
+<body>
+  <div class="sidebar">
+    <div>
+      <h2>Menu</h2>
+      <button onclick="show('employees')">Employees</button>
+      <button onclick="show('inventory')">Inventory</button>
+      <button onclick="show('assign')">Assign</button>
+    </div>
+    <div>
+      <button id="customizeBtn">Customize</button>
+      <button id="exportBtn">Export JSON</button>
+      <button id="importBtn" type="button">Import JSON</button>
+      <input id="importFile" type="file" accept=".json" style="display:none" />
+      <button id="clearBtn" class="btn-danger">Clear All</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <h1 id="title">Employees</h1>
+    <div id="employees" class="section">
+      <label>Employee name</label>
+      <div class="row">
+        <input id="empName" placeholder="e.g. Ali Khan" />
+        <button type="button" onclick="addEmployee()">Add</button>
+      </div>
+      <div class="list" id="empList"></div>
+    </div>
+
+    <div id="inventory" class="section" style="display:none">
+      <label>Category</label>
+      <div class="custom-select" id="eqCategory">
+        <button type="button"><span>Laptop</span><span>▼</span></button>
+        <div class="custom-dropdown">
+          <div data-value="laptop">Laptop</div>
+          <div data-value="headset">Headset</div>
+          <div data-value="mouse">Mouse</div>
+          <div data-value="other">Other</div>
+        </div>
+      </div>
+      <label>Model / Brand</label>
+      <input id="eqName" placeholder="e.g. Dell Thin" />
+      <div class="row">
+        <div>
+          <label>Quantity</label>
+          <input id="eqQty" type="number" min="1" value="1" />
+        </div>
+      </div>
+      <button type="button" onclick="addInventory()">Add to Inventory</button>
+      <div class="list" id="invList" style="margin-top:12px"></div>
+    </div>
+
+    <div id="assign" class="section" style="display:none">
+      <label>Select employee</label>
+      <div class="custom-select" id="selectEmployee">
+        <button type="button"><span>Select</span><span>▼</span></button>
+        <div class="custom-dropdown"></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <div style="flex:1;min-width:150px">
+          <label>Select laptop</label>
+          <div class="custom-select" id="selectLaptop">
+            <button type="button"><span>None</span><span>▼</span></button>
+            <div class="custom-dropdown"></div>
+          </div>
+        </div>
+        <div style="flex:1;min-width:150px">
+          <label>Select headset</label>
+          <div class="custom-select" id="selectHeadset">
+            <button type="button"><span>None</span><span>▼</span></button>
+            <div class="custom-dropdown"></div>
+          </div>
+        </div>
+        <div style="flex:1;min-width:150px">
+          <label>Select mouse</label>
+          <div class="custom-select" id="selectMouse">
+            <button type="button"><span>None</span><span>▼</span></button>
+            <div class="custom-dropdown"></div>
+          </div>
+        </div>
+        <div style="flex:1;min-width:150px">
+          <label>Select other</label>
+          <div class="custom-select" id="selectOther">
+            <button type="button"><span>None</span><span>▼</span></button>
+            <div class="custom-dropdown"></div>
+          </div>
+        </div>
+      </div>
+      <button type="button" style="margin-top:10px" onclick="assignSelected()">Assign selected</button>
+      <div class="list" id="assignedList"></div>
+    </div>
+  </div>
+
+  <div id="customizeModal" style="display:none">
+    <div class="modal-backdrop">
+      <div class="modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <h2 style="margin:0">Customization</h2>
+          <button type="button" class="btn-sm" id="closeCustomize">Close</button>
+        </div>
+        <label>Accent color</label>
+        <input id="accentColor" type="color" value="#ff00ff" />
+        <label>Background color</label>
+        <input id="bgColor" type="color" value="#ffffff" />
+        <label>Card color</label>
+        <input id="cardColor" type="color" value="#ffffff" />
+        <label>Muted text color</label>
+        <input id="mutedColor" type="color" value="#000000" />
+        <div style="display:flex;align-items:center;gap:8px;margin-top:12px">
+          <input id="compactMode" type="checkbox" />
+          <label for="compactMode" style="margin:0">Compact mode</label>
+        </div>
+        <button type="button" class="btn-sm" id="resetCustomize" style="margin-top:12px;width:100%">Reset to defaults</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+let data = JSON.parse(localStorage.getItem('inventoryData') || 'null') || {
+  employees: [],
+  inventory: { laptop:[], headset:[], mouse:[], other:[] }
+};
+
+let section = 'employees';
+
+function save(){ 
+  localStorage.setItem('inventoryData', JSON.stringify(data)); 
+  render(); 
+}
+
+function show(id){
+  section = id;
+  document.getElementById('title').textContent = id.charAt(0).toUpperCase()+id.slice(1);
+  ['employees','inventory','assign'].forEach(s => document.getElementById(s).style.display = s === id ? 'block' : 'none');
+  render();
+}
+
+function uid(prefix='id'){
+  return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8);
+}
+
+function addEmployee(){
+  const name = document.getElementById('empName').value.trim();
+  if(!name) return alert('Enter employee name');
+  data.employees.push({ id: uid('emp'), name, equipment: { laptop:null, headset:null, mouse:null, other:null } });
+  document.getElementById('empName').value = '';
+  save();
+}
+
+function removeEmployee(empId){
+  const emp = data.employees.find(e=>e.id===empId);
+  if(emp){
+    for(const cat of ['laptop','headset','mouse','other']){
+      const itemId = emp.equipment[cat];
+      if(itemId){
+        const item = data.inventory[cat].find(i=>i.id===itemId);
+        if(item){ item.assigned -= 1; }
+      }
+    }
+  }
+  data.employees = data.employees.filter(e=>e.id!==empId);
+  save();
+}
+
+function addInventory(){
+  const cat = getCustomSelectValue('eqCategory');
+  const name = document.getElementById('eqName').value.trim();
+  const qty = parseInt(document.getElementById('eqQty').value,10) || 0;
+  if(!name || qty < 1) return alert('Provide valid model/name and quantity');
+  const existing = data.inventory[cat].find(i => i.model === name);
+  if (existing) {
+    existing.qty += qty;
+  } else {
+    data.inventory[cat].push({ id: uid(cat), name: name, model:name, qty: qty, assigned: 0 });
+  }
+  document.getElementById('eqName').value = '';
+  document.getElementById('eqQty').value = '1';
+  save();
+}
+
+function removeInventory(cat, itemId){
+  const idx = data.inventory[cat].findIndex(i=>i.id===itemId);
+  if(idx === -1) return;
+  const item = data.inventory[cat][idx];
+  if(item.assigned > 0){
+    if(!confirm(`This item type has ${item.assigned} units assigned. Removing it will unassign them from employees. Continue?`)){
+      return;
+    }
+    for(const emp of data.employees){
+      if(emp.equipment[cat] === itemId){
+        emp.equipment[cat] = null;
+      }
+    }
+  }
+  data.inventory[cat].splice(idx,1);
+  save();
+}
+
+function assignSelected(){
+  const empId = getCustomSelectValue('selectEmployee');
+  if(!empId) return alert('Select an employee');
+  const emp = data.employees.find(e=>e.id===empId);
+  if(!emp) return alert('Employee not found');
+  const mapping = { laptop: 'selectLaptop', headset: 'selectHeadset', mouse: 'selectMouse', other: 'selectOther' };
+  for(const cat in mapping){
+    const itemId = getCustomSelectValue(mapping[cat]);
+    if(itemId){
+      if(emp.equipment[cat]){
+        const prev = data.inventory[cat].find(x=>x.id===emp.equipment[cat]);
+        if(prev){ prev.assigned -= 1; }
+      }
+      const item = data.inventory[cat].find(x=>x.id===itemId);
+      if(item && item.assigned < item.qty){
+        item.assigned += 1;
+        emp.equipment[cat] = item.id;
+      } else {
+        alert(`Selected ${cat} is not available: ${item ? item.name : itemId}`);
+      }
+    }
+  }
+  save();
+}
+
+function unassignEmployee(empId){
+  const emp = data.employees.find(e=>e.id===empId);
+  if(!emp) return;
+  for(const cat of ['laptop','headset','mouse','other']){
+    const itemId = emp.equipment[cat];
+    if(itemId){
+      const item = data.inventory[cat].find(x=>x.id===itemId);
+      if(item){ item.assigned -= 1; }
+      emp.equipment[cat] = null;
+    }
+  }
+  save();
+}
+
+function unassignEquipment(empId, cat){
+  const emp = data.employees.find(e=>e.id===empId);
+  if(!emp) return;
+  const itemId = emp.equipment[cat];
+  if(itemId){
+    const item = data.inventory[cat].find(x=>x.id===itemId);
+    if(item){ item.assigned -= 1; }
+    emp.equipment[cat] = null;
+    save();
+  }
+}
+
+function render(){
+  const empList = document.getElementById('empList');
+  empList.innerHTML = '';
+  if(data.employees.length === 0){
+    empList.innerHTML = '<div class="small">No employees yet</div>';
+  } else {
+    for(const e of data.employees){
+      const div = document.createElement('div');
+      div.className = 'item';
+      const eqs = [];
+      for(const c of ['laptop','headset','mouse','other']){
+        const id = e.equipment[c];
+        if(id){
+          const it = data.inventory[c].find(x=>x.id===id);
+          if(it) eqs.push(`${c}: ${it.name}`);
+        }
+      }
+      const btns = [];
+      for(const c of ['laptop','headset','mouse','other']){
+        if(e.equipment[c]) btns.push(`<button class="btn-sm" onclick="unassignEquipment('${e.id}','${c}')">Unassign ${c}</button>`);
+      }
+      div.innerHTML = `<div><div><strong>${e.name}</strong> <span class="small">${e.id}</span></div><div class="small">${eqs.length ? eqs.join(' · ') : 'No equipment'}</div></div><div>${btns.join('')}<button class="btn-sm" onclick="removeEmployee('${e.id}')">Remove</button></div>`;
+      empList.appendChild(div);
+    }
+  }
+
+  const inv = document.getElementById('invList');
+  inv.innerHTML = '';
+  for(const cat of Object.keys(data.inventory)){
+    const col = data.inventory[cat];
+    const totalQty = col.reduce((sum, item) => sum + item.qty, 0);
+    const totalAssigned = col.reduce((sum, item) => sum + item.assigned, 0);
+    const totalAvailable = totalQty - totalAssigned;
+    const header = document.createElement('div');
+    header.innerHTML = `<strong style="text-transform:capitalize">${cat}</strong> <span class="count">Available: ${totalAvailable}/${totalQty}</span>`;
+    inv.appendChild(header);
+    if(col.length === 0){
+      const none = document.createElement('div'); none.className='small'; none.textContent='No items'; none.style.marginBottom='8px'; inv.appendChild(none);
+    } else {
+      for(const it of col){
+        const available = it.qty - it.assigned;
+        const div = document.createElement('div');
+        div.className = 'item';
+        div.innerHTML = `<div><div><strong>${it.name}</strong></div><div class="small">${available} Available / ${it.qty} Total</div></div><div><button class="btn-sm" onclick="removeInventory('${cat}','${it.id}')">Remove</button></div>`;
+        inv.appendChild(div);
+      }
+    }
+  }
+
+  fillCustomSelect('selectEmployee', [{value:'',text:'Select'}].concat(data.employees.map(e=>({value:e.id,text:e.name}))));
+  
+  function fillSelect(selectId, cat){
+    const options = [{value:'',text:'None'}].concat(data.inventory[cat].filter(it=>it.qty>it.assigned).map(it=>({value:it.id,text:`${it.name} (${it.qty - it.assigned} available)`})));
+    fillCustomSelect(selectId, options);
+  }
+  fillSelect('selectLaptop','laptop');
+  fillSelect('selectHeadset','headset');
+  fillSelect('selectMouse','mouse');
+  fillSelect('selectOther','other');
+
+  const assignedList = document.getElementById('assignedList');
+  assignedList.innerHTML = '';
+  for(const e of data.employees){
+    const eqs = [];
+    for(const c of ['laptop','headset','mouse','other']){
+      const id = e.equipment[c];
+      if(id){
+        const it = data.inventory[c].find(x=>x.id===id);
+        if(it) eqs.push(`${c}: ${it.name}`);
+      }
+    }
+    const div = document.createElement('div'); div.className='item';
+    const btns = [];
+    for(const c of ['laptop','headset','mouse','other']){
+      if(e.equipment[c]) btns.push(`<button class="btn-sm" onclick="unassignEquipment('${e.id}','${c}')">Unassign ${c}</button>`);
+    }
+    div.innerHTML = `<div><strong>${e.name}</strong><div class="small">${eqs.length ? eqs.join(' · ') : 'No equipment'}</div></div><div>${btns.join('')}</div>`;
+    assignedList.appendChild(div);
+  }
+}
+
+document.getElementById('exportBtn').onclick = function(){
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'inventory.json';
+  a.click();
+};
+
+document.getElementById('importBtn').addEventListener('click', function(){
+  document.getElementById('importFile').click();
+});
+
+document.getElementById('importFile').addEventListener('change', function(e){
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = function(ev){
+    try{
+      const imported = JSON.parse(ev.target.result);
+      if(!imported || !imported.employees || !imported.inventory) throw new Error('Invalid file');
+      data = imported;
+      save();
+      alert('Imported successfully');
+    } catch(err){
+      alert('Import failed: ' + err.message);
+    }
+  };
+  r.readAsText(f);
+});
+
+document.getElementById('clearBtn').onclick = function(){
+  if(confirm('Clear all data?')) {
+    data = { employees: [], inventory: { laptop:[], headset:[], mouse:[], other:[] } };
+    save();
+  }
+};
+
+render();
+
+// Initialize dropdowns
+fillCustomSelect('eqCategory', [{value:'laptop',text:'Laptop'},{value:'headset',text:'Headset'},{value:'mouse',text:'Mouse'},{value:'other',text:'Other'}]);
+fillCustomSelect('selectEmployee', [{value:'',text:'Select'}]);
+fillCustomSelect('selectLaptop', [{value:'',text:'None'}]);
+fillCustomSelect('selectHeadset', [{value:'',text:'None'}]);
+fillCustomSelect('selectMouse', [{value:'',text:'None'}]);
+fillCustomSelect('selectOther', [{value:'',text:'None'}]);
+
+// UI customization
+const customizeBtn = document.getElementById('customizeBtn');
+const customizeModal = document.getElementById('customizeModal');
+const closeCustomize = document.getElementById('closeCustomize');
+
+const defaultUI = { bg:'#ffffff', card:'#ffffff', muted:'#000000', accent:'#ff00ff', compact:false };
+let uiSettings;
+try { uiSettings = JSON.parse(localStorage.getItem('uiSettings') || 'null') || defaultUI; } catch(_) { uiSettings = defaultUI; }
+
+function applyUI(){
+  const r = document.documentElement;
+  r.style.setProperty('--bg', uiSettings.bg);
+  r.style.setProperty('--card', uiSettings.card);
+  r.style.setProperty('--muted', uiSettings.muted);
+  r.style.setProperty('--accent', uiSettings.accent);
+  document.body.classList.toggle('compact', !!uiSettings.compact);
+}
+
+function saveUI(){ localStorage.setItem('uiSettings', JSON.stringify(uiSettings)); }
+
+function bindUIControls(){
+  const accent = document.getElementById('accentColor');
+  const bg = document.getElementById('bgColor');
+  const card = document.getElementById('cardColor');
+  const muted = document.getElementById('mutedColor');
+  const compact = document.getElementById('compactMode');
+  const resetBtn = document.getElementById('resetCustomize');
+
+  if (accent) { accent.value = uiSettings.accent; accent.addEventListener('input', e=>{ uiSettings.accent = e.target.value; applyUI(); saveUI(); }); }
+  if (bg) { bg.value = uiSettings.bg; bg.addEventListener('input', e=>{ uiSettings.bg = e.target.value; applyUI(); saveUI(); }); }
+  if (card) { card.value = uiSettings.card; card.addEventListener('input', e=>{ uiSettings.card = e.target.value; applyUI(); saveUI(); }); }
+  if (muted) { muted.value = uiSettings.muted; muted.addEventListener('input', e=>{ uiSettings.muted = e.target.value; applyUI(); saveUI(); }); }
+  if (compact) { compact.checked = !!uiSettings.compact; compact.addEventListener('change', e=>{ uiSettings.compact = e.target.checked; applyUI(); saveUI(); }); }
+  if (resetBtn) { resetBtn.addEventListener('click', ()=>{ uiSettings = { ...defaultUI }; applyUI(); saveUI(); bindUIControls(); }); }
+}
+
+applyUI();
+bindUIControls();
+
+customizeBtn.addEventListener('click', () => { customizeModal.style.display = 'block'; });
+closeCustomize.addEventListener('click', () => { customizeModal.style.display = 'none'; });
+
+// Custom dropdown functions  
+function fillCustomSelect(selectId, options){
+  const select = document.getElementById(selectId);
+  const dropdown = select.querySelector('.custom-dropdown');
+  const button = select.querySelector('button');
+  const buttonText = button.querySelector('span:first-child');
+  dropdown.innerHTML = '';
+  
+  // Set up button click handler
+  button.onclick = function(e){
+    e.stopPropagation();
+    document.querySelectorAll('.custom-dropdown').forEach(d => d.classList.remove('active'));
+    dropdown.classList.toggle('active');
+  };
+  
+  // Add options
+  options.forEach(opt => {
+    const div = document.createElement('div');
+    div.textContent = opt.text;
+    div.dataset.value = opt.value;
+    div.style.cursor = 'pointer';
+    div.onclick = function(e) {
+      e.stopPropagation();
+      buttonText.textContent = opt.text;
+      select.dataset.value = opt.value;
+      dropdown.classList.remove('active');
+      console.log('Selected:', selectId, opt.value);
+    };
+    dropdown.appendChild(div);
+  });
+  
+  if(options.length > 0){
+    buttonText.textContent = options[0].text;
+    select.dataset.value = options[0].value;
+  }
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', (e) => {
+  if(!e.target.closest('.custom-select')){
+    document.querySelectorAll('.custom-dropdown').forEach(d => d.classList.remove('active'));
+  }
+});
+
+function getCustomSelectValue(selectId){
+  const select = document.getElementById(selectId);
+  return select.dataset.value || '';
+}
+</script>
+</body>
+</html>
